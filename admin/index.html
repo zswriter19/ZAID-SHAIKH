@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem('color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch {}
+  </script>
+  <title>Syr — Admin &amp; Review Operator</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;1,400&family=Noto+Nastaliq+Urdu:wght@400;600&family=Noto+Serif+Devanagari:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/admin.css">
+</head>
+<body>
+  <!-- Login View -->
+  <div class="login-shell" id="login-view" hidden>
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="login-brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 19l7-7 3 3-7 7-3-3z"/>
+            <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+            <circle cx="11" cy="11" r="2"/>
+          </svg>
+        </span>
+        <h1>Syr Studio</h1>
+      </div>
+      <p class="login-sub">Sign in to write, edit entries, and operate public reviews &amp; recommendations.</p>
+
+      <div class="login-error" id="login-error" hidden role="alert"></div>
+
+      <form id="login-form" style="display:grid; gap:0.85rem;">
+        <div class="field">
+          <label for="login-user">Username</label>
+          <input type="text" id="login-user" autocomplete="username" required value="admin">
+        </div>
+        <div class="field">
+          <label for="login-pass">Password</label>
+          <input type="password" id="login-pass" autocomplete="current-password" required placeholder="Enter admin password">
+        </div>
+
+        <details id="remote-config-details" style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.55rem 0.75rem; background:var(--bg-subtle);">
+          <summary style="cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--ink-soft);">
+            Remote Server Connection <span id="remote-status-dot" style="font-weight:400; color:var(--ink-muted);">(This server)</span>
+          </summary>
+          <div class="field" style="margin-top:0.65rem;">
+            <label for="login-server-url">Server URL</label>
+            <span class="hint">Leave blank if hosted on the same server, or enter e.g. <code>http://192.168.1.10:3000</code></span>
+            <div style="display:flex; gap:0.4rem;">
+              <input type="url" id="login-server-url" placeholder="https://your-syr-server.example.com">
+              <button type="button" class="btn btn-sm" id="test-server-btn" style="white-space:nowrap;">Test</button>
+            </div>
+            <span class="hint" id="test-server-result"></span>
+          </div>
+        </details>
+
+        <button type="submit" class="btn btn-primary" id="login-submit-btn" style="margin-top:0.25rem;">Sign In</button>
+      </form>
+
+      <div class="login-hint">
+        Protected operator console. You can update your credentials in Settings after signing in.
+        <div style="margin-top:0.65rem;">
+          <a href="../" id="login-public-link" style="color:var(--accent); text-decoration:none;">← Back to public journal</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Studio App -->
+  <div class="studio-layout" id="studio-view" hidden>
+    <aside class="sidebar">
+      <a href="/" class="sidebar-brand">
+        <span class="login-brand-mark" aria-hidden="true" style="width:32px; height:32px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 19l7-7 3 3-7 7-3-3z"/>
+            <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+          </svg>
+        </span>
+        <div>
+          <strong id="studio-brand-title">Syr</strong>
+          <small>Admin Operator</small>
+        </div>
+      </a>
+
+      <nav class="side-nav" aria-label="Admin sections">
+        <button type="button" class="side-btn" data-tab="overview" aria-current="page">
+          <span class="side-btn-left">Overview</span>
+        </button>
+        <button type="button" class="side-btn" data-tab="writings">
+          <span class="side-btn-left">Writings</span>
+        </button>
+        <button type="button" class="side-btn" data-tab="reviews">
+          <span class="side-btn-left">Review Queue</span>
+          <span class="queue-badge" id="nav-badge-reviews" hidden>0</span>
+        </button>
+        <button type="button" class="side-btn" data-tab="recommendations">
+          <span class="side-btn-left">Recommendations</span>
+          <span class="queue-badge" id="nav-badge-recs" hidden>0</span>
+        </button>
+        <button type="button" class="side-btn" data-tab="settings">
+          <span class="side-btn-left">Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="user-chip">Signed in as <strong id="signed-in-user">admin</strong></div>
+        <div class="user-chip" id="connected-server-label" style="font-size:0.74rem; word-break:break-all;">Server: This host</div>
+        <a href="../" class="btn btn-sm" id="sidebar-public-link" target="_blank" rel="noopener">View Public Site ↗</a>
+        <button type="button" class="btn btn-sm btn-ghost" id="logout-btn">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <!-- Overview Tab -->
+      <section id="tab-overview">
+        <div class="page-head">
+          <div>
+            <h1>Studio Overview</h1>
+            <p>Track your writings and moderate incoming reader reviews and recommendations.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="quick-new-writing-btn">+ New Writing</button>
+        </div>
+
+        <div class="kpi-grid" id="overview-kpis"></div>
+
+        <div class="overview-split">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Pending Reviews</h2>
+              <button type="button" class="btn btn-sm btn-ghost" data-jump-tab="reviews">Open Queue →</button>
+            </div>
+            <div id="overview-pending-reviews"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Pending Recommendations</h2>
+              <button type="button" class="btn btn-sm btn-ghost" data-jump-tab="recommendations">Open Queue →</button>
+            </div>
+            <div id="overview-pending-recs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Writings Tab -->
+      <section id="tab-writings" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Manage Writings</h1>
+            <p>Create, edit, date, feature, or draft your shayari, thoughts, and notes.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="new-writing-btn">+ New Writing</button>
+        </div>
+
+        <div class="admin-toolbar">
+          <div class="pill-tabs" role="group" aria-label="Filter writings by category">
+            <button type="button" class="pill-tab" data-w-cat="all" aria-pressed="true">All</button>
+            <button type="button" class="pill-tab" data-w-cat="shayari" aria-pressed="false">Shayari</button>
+            <button type="button" class="pill-tab" data-w-cat="thought" aria-pressed="false">Thoughts</button>
+            <button type="button" class="pill-tab" data-w-cat="note" aria-pressed="false">Notes</button>
+          </div>
+          <div class="admin-filters">
+            <input type="search" id="w-search" placeholder="Search title or date…" aria-label="Search writings">
+            <select id="w-status" aria-label="Filter by status">
+              <option value="all">All statuses</option>
+              <option value="published">Published</option>
+              <option value="draft">Drafts</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel" style="padding:0.4rem 0.75rem;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Title &amp; Preview</th>
+                  <th>Category</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th>Engagement</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admin-writings-tbody"></tbody>
+            </table>
+          </div>
+          <div class="empty-mini" id="admin-writings-empty" hidden>No writings match these filters.</div>
+        </div>
+      </section>
+
+      <!-- Review Operator Tab -->
+      <section id="tab-reviews" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Review Operator Queue</h1>
+            <p>Approve, reject, reply to, or remove public reader reviews.</p>
+          </div>
+        </div>
+
+        <div class="admin-toolbar">
+          <div class="pill-tabs" role="group" aria-label="Filter reviews by moderation status">
+            <button type="button" class="pill-tab" data-rev-status="pending" aria-pressed="true">Pending</button>
+            <button type="button" class="pill-tab" data-rev-status="approved" aria-pressed="false">Approved</button>
+            <button type="button" class="pill-tab" data-rev-status="rejected" aria-pressed="false">Rejected</button>
+            <button type="button" class="pill-tab" data-rev-status="all" aria-pressed="false">All</button>
+          </div>
+          <div class="admin-filters">
+            <input type="search" id="rev-search" placeholder="Search reviewer or post…" aria-label="Search reviews">
+          </div>
+        </div>
+
+        <div class="queue-list" id="admin-reviews-list"></div>
+        <div class="panel empty-mini" id="admin-reviews-empty" hidden>No reviews in this queue.</div>
+      </section>
+
+      <!-- Recommendations Operator Tab -->
+      <section id="tab-recommendations" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Recommendations Operator</h1>
+            <p>Moderate public recommendations or add your own curated picks.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="admin-new-rec-btn">+ Add Curated Pick</button>
+        </div>
+
+        <div class="admin-toolbar">
+          <div class="pill-tabs" role="group" aria-label="Filter recommendations by status">
+            <button type="button" class="pill-tab" data-rec-status="pending" aria-pressed="true">Pending</button>
+            <button type="button" class="pill-tab" data-rec-status="approved" aria-pressed="false">Approved</button>
+            <button type="button" class="pill-tab" data-rec-status="rejected" aria-pressed="false">Rejected</button>
+            <button type="button" class="pill-tab" data-rec-status="all" aria-pressed="false">All</button>
+          </div>
+          <div class="admin-filters">
+            <input type="search" id="admin-rec-search" placeholder="Search recommendations…" aria-label="Search recommendations">
+            <select id="admin-rec-type" aria-label="Filter by type">
+              <option value="all">All types</option>
+              <option value="book">Books</option>
+              <option value="topic">Topics</option>
+              <option value="music">Music</option>
+              <option value="movie">Movies</option>
+              <option value="prompt">Prompts</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="queue-list" id="admin-recs-list"></div>
+        <div class="panel empty-mini" id="admin-recs-empty" hidden>No recommendations in this queue.</div>
+      </section>
+
+      <!-- Settings Tab -->
+      <section id="tab-settings" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Settings &amp; Account</h1>
+            <p>Customize your public journal, moderation rules, appearance, and backups.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <form class="panel" id="settings-form" style="display:grid; gap:0.9rem;">
+            <div class="panel-head" style="margin-bottom:0.2rem;">
+              <h2>Journal &amp; Moderation</h2>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field">
+                <label for="set-title">Site title</label>
+                <input type="text" id="set-title" required maxlength="60">
+              </div>
+              <div class="field">
+                <label for="set-author">Author / Journal name</label>
+                <input type="text" id="set-author" maxlength="80">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="set-tagline">Hero tagline</label>
+              <input type="text" id="set-tagline" maxlength="220">
+            </div>
+
+            <div class="field">
+              <label for="set-about">Footer about blurb</label>
+              <textarea id="set-about" maxlength="800"></textarea>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-auto-reviews">
+              <span>Auto-approve public reviews (off = operator reviews first)</span>
+            </label>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-auto-recs">
+              <span>Auto-approve public recommendations</span>
+            </label>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-top:0.35rem;">
+              <button type="button" class="btn" id="export-backup-btn">Download JSON Backup</button>
+              <button type="submit" class="btn btn-primary" id="save-settings-btn">Save Settings</button>
+            </div>
+          </form>
+
+          <div style="display:grid; gap:1.15rem;">
+            <div class="panel">
+              <div class="panel-head" style="margin-bottom:0.65rem;">
+                <h2>Appearance</h2>
+              </div>
+              <p class="hint" style="margin:0 0 0.75rem;">Choose how the studio and public journal render on this device.</p>
+              <div class="segmented-control" role="group" aria-label="Color theme preference" id="theme-segmented">
+                <button type="button" data-theme-pref="system" aria-pressed="true">System</button>
+                <button type="button" data-theme-pref="light" aria-pressed="false">Light</button>
+                <button type="button" data-theme-pref="dark" aria-pressed="false">Dark</button>
+              </div>
+            </div>
+
+            <form class="panel" id="account-form" style="display:grid; gap:0.8rem;">
+              <div class="panel-head" style="margin-bottom:0.15rem;">
+                <h2>Admin Credentials</h2>
+              </div>
+              <div class="field">
+                <label for="acc-current">Current password</label>
+                <input type="password" id="acc-current" required autocomplete="current-password">
+              </div>
+              <div class="field">
+                <label for="acc-username">New username</label>
+                <input type="text" id="acc-username" minlength="3" maxlength="40" autocomplete="username">
+              </div>
+              <div class="field">
+                <label for="acc-new-pass">New password (optional, min 8 chars)</label>
+                <input type="password" id="acc-new-pass" minlength="8" autocomplete="new-password" placeholder="Leave blank to keep current">
+              </div>
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary btn-sm">Update Account</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Writing Editor Dialog -->
+  <dialog id="editor-dialog" class="editor-dialog" aria-labelledby="editor-dialog-title">
+    <div class="dialog-head">
+      <h1 id="editor-dialog-title">New Writing</h1>
+      <button type="button" class="icon-btn" id="editor-close-btn" aria-label="Close editor">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="editor-grid">
+      <form class="editor-form" id="writing-form">
+        <input type="hidden" id="w-id">
+
+        <div class="field">
+          <label for="w-title">Title</label>
+          <input type="text" id="w-title" required maxlength="160" placeholder="e.g. Shaam Ki Khamoshi" autofocus>
+        </div>
+
+        <div class="form-row-3">
+          <div class="field">
+            <label for="w-category">Category</label>
+            <select id="w-category" required>
+              <option value="shayari">Shayari</option>
+              <option value="thought">Thought</option>
+              <option value="note">Note</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="w-date">Written Date</label>
+            <input type="date" id="w-date" required>
+          </div>
+          <div class="field">
+            <label for="w-status-field">Visibility</label>
+            <select id="w-status-field">
+              <option value="published">Published (Public)</option>
+              <option value="draft">Draft (Private)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="w-content">Writing Content</label>
+          <textarea id="w-content" required style="min-height:200px; font-family: var(--font-serif);" placeholder="Write your shayari couplets, thought, or note… line breaks are preserved."></textarea>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="w-mood">Mood (optional)</label>
+            <input type="text" id="w-mood" maxlength="40" placeholder="e.g. Reflective, Calm">
+          </div>
+          <div class="field">
+            <label for="w-tags">Tags (comma-separated)</label>
+            <input type="text" id="w-tags" maxlength="200" placeholder="e.g. chaand, raat, sukoon">
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="w-language">Language</label>
+            <input type="text" id="w-language" maxlength="40" value="English / Hinglish">
+          </div>
+          <div class="field">
+            <label for="w-dir">Text direction</label>
+            <select id="w-dir">
+              <option value="ltr">Left-to-Right (English / Hinglish / Hindi)</option>
+              <option value="rtl">Right-to-Left (Urdu Nastaliq)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="w-featured">
+          <span>Feature this writing in the public homepage spotlight</span>
+        </label>
+      </form>
+
+      <aside class="editor-preview" aria-label="Live reading preview">
+        <span class="preview-label">Live Public Preview</span>
+        <div class="preview-paper">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+            <span class="badge badge-shayari" id="prev-badge">Shayari</span>
+            <span class="queue-meta" id="prev-date"></span>
+          </div>
+          <div class="preview-title" id="prev-title">Untitled writing</div>
+          <p class="preview-body is-shayari" id="prev-body">Your lines will appear here as readers see them.</p>
+        </div>
+      </aside>
+    </div>
+
+    <div class="editor-foot">
+      <button type="button" class="btn" id="editor-cancel-btn">Cancel</button>
+      <button type="submit" form="writing-form" class="btn btn-primary" id="editor-save-btn">Save Writing</button>
+    </div>
+  </dialog>
+
+  <!-- Recommendation Editor Dialog -->
+  <dialog id="rec-editor-dialog" class="modal-dialog" closedby="any" aria-labelledby="rec-editor-title">
+    <div class="dialog-head">
+      <h1 id="rec-editor-title">Add Curated Pick</h1>
+      <button type="button" class="icon-btn" id="rec-ed-close" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form class="modal-body" id="rec-editor-form">
+      <input type="hidden" id="ar-id">
+      <div class="field">
+        <label for="ar-title">Title</label>
+        <input type="text" id="ar-title" required maxlength="120" autofocus>
+      </div>
+      <div class="form-row-2">
+        <div class="field">
+          <label for="ar-type">Category</label>
+          <select id="ar-type">
+            <option value="book">Book</option>
+            <option value="topic">Topic</option>
+            <option value="music">Music</option>
+            <option value="movie">Movie</option>
+            <option value="prompt">Prompt</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ar-by">Recommended by</label>
+          <input type="text" id="ar-by" maxlength="60" value="Curator">
+        </div>
+      </div>
+      <div class="field">
+        <label for="ar-desc">Description</label>
+        <textarea id="ar-desc" required maxlength="800"></textarea>
+      </div>
+      <div class="field">
+        <label for="ar-url">Link URL (optional)</label>
+        <input type="url" id="ar-url" maxlength="400" placeholder="https://">
+      </div>
+      <div class="field">
+        <label for="ar-note">Operator note (visible publicly)</label>
+        <input type="text" id="ar-note" maxlength="500" placeholder="Optional note from the editor…">
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" id="ar-featured">
+        <span>Pin as featured recommendation</span>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+        <button type="button" class="btn" id="rec-ed-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Recommendation</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Delete Confirmation Dialog -->
+  <dialog id="confirm-dialog" class="modal-dialog" aria-labelledby="confirm-title" style="width:min(420px, calc(100vw - 1.5rem));">
+    <div class="dialog-head">
+      <h1 id="confirm-title">Confirm delete</h1>
+    </div>
+    <form method="dialog" class="modal-body">
+      <p id="confirm-message" style="margin:0; color:var(--ink-soft);"></p>
+      <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.4rem;">
+        <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-danger">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast-container" id="toasts" aria-live="polite"></div>
+
+  <script src="./js/config.js"></script>
+  <script type="module" src="./js/admin.js"></script>
+</body>
+</html>
